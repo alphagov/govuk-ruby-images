@@ -97,6 +97,9 @@ ENV APP_HOME=/app \
     DEBIAN_FRONTEND=noninteractive \
     TZ=Europe/London
 
+# Make Node.js trust only the OS CA store
+ENV NODE_OPTIONS=--use-openssl-ca
+
 # Amazon RDS cert bundle for connecting to managed databases over TLS.
 # TODO: remove rds-combined-ca-bundle.pem once Router API is using global-bundle.pem.
 # The legacy combined bundle no longer changes so we pin it; the global bundle
