@@ -9,7 +9,18 @@ on:
 
 jobs:
   configure_builds:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # Sign only from main: a dispatch must be run from main, and a triggering
+    # build must be a successful run of main in this repository.
+    if: >-
+      ${{
+        github.ref == 'refs/heads/main' && (
+          github.event_name == 'workflow_dispatch' || (
+            github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.head_branch == 'main' &&
+            github.event.workflow_run.head_repository.full_name == github.repository
+          )
+        )
+      }}
     name: Read configuration from build-matrix.json
     runs-on: ubuntu-latest
     permissions:
@@ -29,6 +40,9 @@ jobs:
   sign:
     name: Create attestation
     needs: configure_builds
+    # Repeat the main-only guard here, so signing stays restricted even if the
+    # configure_builds condition is changed later.
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04-arm
     strategy:
       matrix:
