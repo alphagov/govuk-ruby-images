@@ -10,7 +10,7 @@ on:
         type: string
         default: main
       pushToRegistry:
-        description: Push to image registry. Set to false to build without pushing.
+        description: Push to image registry. Only honoured when dispatched from main with gitRef set to main; any other ref is built without pushing or signing.
         required: true
         type: boolean
         default: true
@@ -65,10 +65,51 @@ jobs:
       contents: read
     outputs:
       matrix_versions: ${{ steps.set-matrix.outputs.matrix_versions }}
+      push_to_registry: ${{ steps.policy.outputs.push_to_registry }}
+      checkout_ref: ${{ steps.policy.outputs.checkout_ref }}
     steps:
+      # Only builds of the tip of main may publish (push tags, sign). Any other
+      # ref is built locally only, to check that a change builds. Exact string
+      # comparison is done in bash because `==` in expressions is
+      # case-insensitive, so a branch called "Main" would otherwise match.
+      # Publishing builds check out github.sha rather than the user-supplied
+      # ref, so the code built is exactly the commit the workflow ran from.
+      - name: Decide whether this build may publish
+        id: policy
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_REF: ${{ github.ref }}
+          WORKFLOW_SHA: ${{ github.sha }}
+          INPUT_GIT_REF: ${{ inputs.gitRef }}
+          INPUT_PUSH: ${{ inputs.pushToRegistry }}
+        run: |
+          push=false
+          if [[ "$WORKFLOW_REF" == "refs/heads/main" ]]; then
+            if [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
+              push=true
+            elif [[ "$INPUT_PUSH" == "true" && ( "$INPUT_GIT_REF" == "main" || "$INPUT_GIT_REF" == "refs/heads/main" ) ]]; then
+              push=true
+            fi
+          fi
+
+          if [[ "$push" == "true" ]]; then
+            checkout_ref="$WORKFLOW_SHA"
+          else
+            checkout_ref="${INPUT_GIT_REF:-$WORKFLOW_REF}"
+          fi
+
+          {
+            echo "push_to_registry=${push}"
+            echo "checkout_ref=${checkout_ref}"
+          } >> "$GITHUB_OUTPUT"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && "$INPUT_PUSH" == "true" && "$push" != "true" ]]; then
+            echo "::notice::Publishing is only allowed from main. Building without pushing or signing."
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.gitRef || github.ref }}
+          ref: ${{ steps.policy.outputs.checkout_ref }}
           fetch-depth: 1
           show-progress: false
 
@@ -88,7 +129,7 @@ jobs:
       id-token: write
       packages: write
     env:
-      PUSH_TO_REGISTRY: ${{ github.event_name != 'workflow_dispatch' || inputs.pushToRegistry }}
+      PUSH_TO_REGISTRY: ${{ needs.configure_builds.outputs.push_to_registry }}
       RUBY_MAJOR: ${{ matrix.version.rubyver[0] }}.${{ matrix.version.rubyver[1] }}
       RUBY_VERSION: ${{ join(matrix.version.rubyver, '.') }}
       BASE_IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/govuk-ruby-base
@@ -100,7 +141,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.gitRef || github.ref }}
+          ref: ${{ needs.configure_builds.outputs.checkout_ref }}
           fetch-depth: 1
           show-progress: false
 
