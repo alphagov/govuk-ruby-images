@@ -342,12 +342,13 @@ jobs:
         env:
           BASE_DIGEST: ${{ steps.build-base-image.outputs.digest }}
           BUILDER_DIGEST: ${{ steps.build-builder-image.outputs.digest }}
+          GIT_REF: ${{ inputs.gitRef || github.ref }}
         run: |
           {
             echo '### Ruby image build'
             echo
             echo "- Ruby version: \`${RUBY_VERSION}\`"
-            echo "- Git ref: \`${{ inputs.gitRef || github.ref }}\`"
+            echo "- Git ref: \`${GIT_REF}\`"
             echo "- Platform: \`${IMAGE_PLATFORM}\`"
             echo "- Pushed to registry: \`true\`"
             echo "- Base image: \`${BASE_IMAGE_NAME}\` @ \`${BASE_DIGEST}\`"
@@ -357,12 +358,14 @@ jobs:
 
       - name: Write local build summary
         if: ${{ env.PUSH_TO_REGISTRY != 'true' && (github.event_name != 'workflow_dispatch' || inputs.writeSummary) }}
+        env:
+          GIT_REF: ${{ inputs.gitRef || github.ref }}
         run: |
           {
             echo '### Ruby image build'
             echo
             echo "- Ruby version: \`${RUBY_VERSION}\`"
-            echo "- Git ref: \`${{ inputs.gitRef || github.ref }}\`"
+            echo "- Git ref: \`${GIT_REF}\`"
             echo "- Platform: \`${IMAGE_PLATFORM}\`"
             echo "- Pushed to registry: \`false\`"
             echo "- Base image: \`${{ steps.local-image-refs.outputs.base }}\`"
